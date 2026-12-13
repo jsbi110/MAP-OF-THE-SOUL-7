@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 최소한의 시스템 폰트 및 기본 폼 요소 정리 */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+    input[type="range"] {
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-white text-neutral-900 min-h-screen p-4 sm:p-6">
+  <main class="max-w-2xl mx-auto space-y-5">
+    <!-- 헤더 -->
+    <header class="border-b border-neutral-300 pb-3">
+      <h1 class="text-lg font-bold">.</h1>
+      <p class="text-xs text-neutral-600 mt-1">
+        .
+      </p>
+    </header>
+
+    <!-- 현재 재생 정보 -->
+    <section class="border border-neutral-300 p-3 bg-neutral-50 rounded space-y-2">
+      <div class="text-xs text-neutral-500">현재 재생 중</div>
+      <div id="nowPlayingTitle" class="text-sm font-semibold break-all">트랙 없음</div>
+      <div id="nowPlayingSrc" class="text-xs text-neutral-500 break-all">-</div>
+      <div id="statusMessage" class="text-xs text-amber-800 min-h-[1rem]"></div>
+    </section>
+
+    <!-- 재생 컨트롤 -->
+    <section class="border border-neutral-300 p-3 rounded space-y-3">
+      <!-- 진행바 및 시간 -->
+      <div class="space-y-1">
+        <input
+          id="seekBar"
+          type="range"
+          min="0"
+          max="100"
+          value="0"
+          step="0.1"
+          class="w-full"
+          aria-label="재생 위치 이동"
+        >
+        <div class="flex justify-between text-xs text-neutral-600 tabular-nums">
+          <span id="currentTime">00:00</span>
+          <span id="durationTime">00:00</span>
+        </div>
+      </div>
+
+      <!-- 주요 재생 버튼 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="prevBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          이전
+        </button>
+        <button
+          id="playPauseBtn"
+          type="button"
+          class="px-4 py-2 text-sm font-semibold border border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 rounded"
+        >
+          재생
+        </button>
+        <button
+          id="nextBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          다음
+        </button>
+        <button
+          id="shuffleBtn"
+          type="button"
+          aria-pressed="false"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          셔플: 끔
+        </button>
+        <button
+          id="repeatBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          반복: 끔
+        </button>
+      </div>
+
+      <!-- 볼륨 및 음소거 -->
+      <div class="flex items-center gap-3 pt-1">
+        <button
+          id="muteBtn"
+          type="button"
+          class="px-2.5 py-1.5 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          음소거
+        </button>
+        <label for="volumeBar" class="text-xs text-neutral-600">볼륨</label>
+        <input
+          id="volumeBar"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.8"
+          class="w-32 sm:w-44"
+        >
+        <span id="volumeLabel" class="text-xs text-neutral-600 tabular-nums w-10">80%</span>
+      </div>
+    </section>
+
+    <!-- 로컬 파일 / 폴더 불러오기 (테스트 및 동적 추가용) -->
+    <section class="border border-neutral-300 p-3 rounded space-y-2">
+      <div class="text-sm font-semibold">로컬 파일 / 폴더 불러오기 (선택)</div>
+      <p class="text-xs text-neutral-600">
+        로컬 테스트나 임시 목록 교체가 필요할 때 파일 또는 폴더를 직접 선택할 수 있습니다.
+      </p>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <label class="px-3 py-2 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded cursor-pointer">
+          오디오 파일 선택
+          <input
+            id="filePicker"
+            type="file"
+            accept=".mp3,.ogg,.oga,.wav,audio/mpeg,audio/ogg,audio/wav"
+            multiple
+            class="hidden"
+          >
+        </label>
+        <label class="px-3 py-2 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded cursor-pointer">
+          폴더 선택
+          <input
+            id="folderPicker"
+            type="file"
+            webkitdirectory
+            directory
+            multiple
+            class="hidden"
+          >
+        </label>
+        <button
+          id="resetDefaultBtn"
+          type="button"
+          class="px-3 py-2 text-xs border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          기본 TRACKS 목록 복원
+        </button>
+      </div>
+    </section>
+
+    <!-- 플레이리스트 -->
+    <section class="border border-neutral-300 p-3 rounded space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold">플레이리스트</h2>
+        <span id="trackCount" class="text-xs text-neutral-500">0곡</span>
+      </div>
+      <ul id="playlistContainer" class="divide-y divide-neutral-200 border border-neutral-200 rounded"></ul>
+    </section>
+  </main>
+
+  <!-- 실제 오디오 재생 엘리먼트 -->
+  <audio id="audioPlayer" preload="metadata"></audio>
+
+  <script>
+    /**
+     * GitHub Pages 정적 배포용 트랙 목록.
+     * 같은 폴더의 오디오 파일 경로를 추가하려면 { title: '제목', src: './파일명.mp3' } 형태로 넣으세요.
+     */
+    const TRACKS = [];
+
+    // 반복 모드 상수: 'off' (끔) | 'all' (전체 반복) | 'one' (한 곡 반복)
+    const REPEAT_MODES = ['off', 'all', 'one'];
+    const REPEAT_LABELS = {
+      off: '반복: 끔',
+      all: '반복: 전체',
+      one: '반복: 한 곡'
+    };
+
+    // 지원 확장자
+    const SUPPORTED_EXTENSIONS = ['.mp3', '.ogg', '.oga', '.wav'];
+
+    // 앱 상태
+    const state = {
+      tracks: [],
+      currentIndex: -1,
+      isShuffle: false,
+      repeatMode: 'off',
+      isSeeking: false,
+      objectUrls: [] // 로컬 파일 선택 시 생성된 Blob URL 해제 관리용
+    };
+
+    // DOM 참조
+    const els = {
+      audio: document.getElementById('audioPlayer'),
+      nowPlayingTitle: document.getElementById('nowPlayingTitle'),
+      nowPlayingSrc: document.getElementById('nowPlayingSrc'),
+      statusMessage: document.getElementById('statusMessage'),
+      seekBar: document.getElementById('seekBar'),
+      currentTime: document.getElementById('currentTime'),
+      durationTime: document.getElementById('durationTime'),
+      playPauseBtn: document.getElementById('playPauseBtn'),
+      prevBtn: document.getElementById('prevBtn'),
+      nextBtn: document.getElementById('nextBtn'),
+      shuffleBtn: document.getElementById('shuffleBtn'),
+      repeatBtn: document.getElementById('repeatBtn'),
+      muteBtn: document.getElementById('muteBtn'),
+      volumeBar: document.getElementById('volumeBar'),
+      volumeLabel: document.getElementById('volumeLabel'),
+      filePicker: document.getElementById('filePicker'),
+      folderPicker: document.getElementById('folderPicker'),
+      resetDefaultBtn: document.getElementById('resetDefaultBtn'),
+      playlistContainer: document.getElementById('playlistContainer'),
+      trackCount: document.getElementById('trackCount')
+    };
+
+    /**
+     * 초 단위 숫자를 MM:SS 형식 문자열로 변환합니다.
+     */
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) {
+        return '00:00';
+      }
+      const totalSec = Math.floor(seconds);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    /**
+     * 상태 메시지를 출력합니다.
+     */
+    function setStatus(msg = '') {
+      els.statusMessage.textContent = msg;
+    }
+
+    /**
+     * 기존에 생성된 Blob Object URL들을 정리하여 메모리 누수를 방지합니다.
+     */
+    function revokeObjectUrls() {
+      while (state.objectUrls.length > 0) {
+        const url = state.objectUrls.pop();
+        try {
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          // 무시
+        }
+      }
+    }
+
+    /**
+     * 현재 재생 중인 트랙 정보를 화면에 반영합니다.
+     */
+    function updateNowPlayingUI() {
+      const track = state.tracks[state.currentIndex];
+      if (!track) {
+        els.nowPlayingTitle.textContent = '트랙 없음';
+        els.nowPlayingSrc.textContent = '-';
+        els.playPauseBtn.textContent = '재생';
+        return;
+      }
+      els.nowPlayingTitle.textContent = track.title || track.src;
+      els.nowPlayingSrc.textContent = track.displayPath || track.src;
+      els.playPauseBtn.textContent = els.audio.paused ? '재생' : '일시정지';
+    }
+
+    /**
+     * 플레이리스트 목록을 렌더링하고 현재 활성 트랙을 강조합니다.
+     */
+    function renderPlaylist() {
+      els.playlistContainer.innerHTML = '';
+      els.trackCount.textContent = `${state.tracks.length}곡`;
+
+      if (state.tracks.length === 0) {
+        const emptyItem = document.createElement('li');
+        emptyItem.className = 'p-3 text-xs text-neutral-500';
+        emptyItem.textContent = '등록된 음악 트랙이 없습니다.';
+        els.playlistContainer.appendChild(emptyItem);
+        return;
+      }
+
+      state.tracks.forEach((track, idx) => {
+        const li = document.createElement('li');
+        const isActive = idx === state.currentIndex;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'w-full text-left px-3 py-2.5 text-sm bg-neutral-800 text-white font-semibold flex items-center justify-between gap-2'
+          : 'w-full text-left px-3 py-2.5 text-sm bg-white hover:bg-neutral-100 text-neutral-900 flex items-center justify-between gap-2';
+
+        const leftSpan = document.createElement('span');
+        leftSpan.className = 'truncate';
+        leftSpan.textContent = `${idx + 1}. ${track.title || track.src}`;
+
+        const rightSpan = document.createElement('span');
+        rightSpan.className = isActive
+          ? 'text-xs shrink-0 text-neutral-200'
+          : 'text-xs shrink-0 text-neutral-500';
+        rightSpan.textContent = isActive ? '재생 대상' : (track.extLabel || '');
+
+        btn.appendChild(leftSpan);
+        btn.appendChild(rightSpan);
+
+        btn.addEventListener('click', () => {
+          loadTrack(idx, true);
+        });
+
+        li.appendChild(btn);
+        els.playlistContainer.appendChild(li);
+      });
+    }
+
+    /**
+     * 트랙 목록을 설정하고 첫 번째 트랙을 준비합니다.
+     */
+    function setTracks(newTracks, autoPlayFirst = false) {
+      state.tracks = Array.isArray(newTracks) ? newTracks : [];
+      setStatus('');
+
+      if (state.tracks.length === 0) {
+        state.currentIndex = -1;
+        els.audio.removeAttribute('src');
+        els.audio.load();
+        els.currentTime.textContent = '00:00';
+        els.durationTime.textContent = '00:00';
+        els.seekBar.value = 0;
+        updateNowPlayingUI();
+        renderPlaylist();
+        return;
+      }
+
+      loadTrack(0, autoPlayFirst);
+    }
+
+    /**
+     * 지정된 인덱스의 트랙을 로드하고 선택적으로 재생합니다.
+     */
+    function loadTrack(index, shouldPlay = false) {
+      if (index < 0 || index >= state.tracks.length) {
+        return;
+      }
+
+      state.currentIndex = index;
+      const track = state.tracks[index];
+      setStatus('');
+
+      els.seekBar.value = 0;
+      els.currentTime.textContent = '00:00';
+      els.durationTime.textContent = '00:00';
+
+      els.audio.src = track.src;
+      els.audio.load();
+
+      updateNowPlayingUI();
+      renderPlaylist();
+
+      if (shouldPlay) {
+        playCurrentAudio();
+      }
+    }
+
+    /**
+     * 현재 오디오 재생을 시도하고 예외를 안전하게 처리합니다.
+     */
+    async function playCurrentAudio() {
+      if (state.currentIndex < 0 || !state.tracks[state.currentIndex]) {
+        if (state.tracks.length > 0) {
+          loadTrack(0, true);
+        }
+        return;
+      }
+
+      try {
+        await els.audio.play();
+        updateNowPlayingUI();
+      } catch (err) {
+        // 파일이 없거나 브라우저 자동재생 정책에 막힌 경우 안내 표시
+        updateNowPlayingUI();
+        setStatus(
+          `재생할 수 없습니다 (${state.tracks[state.currentIndex].src}). 파일 존재 여부나 브라우저 재생 권한을 확인하세요.`
+        );
+      }
+    }
+
+    /**
+     * 재생/일시정지를 토글합니다.
+     */
+    function togglePlayPause() {
+      if (state.tracks.length === 0) {
+        setStatus('재생할 트랙이 없습니다.');
+        return;
+      }
+      if (state.currentIndex < 0) {
+        loadTrack(0, true);
+        return;
+      }
+      if (els.audio.paused) {
+        playCurrentAudio();
+      } else {
+        els.audio.pause();
+        updateNowPlayingUI();
+      }
+    }
+
+    /**
+     * 셔플 상태일 때 현재 인덱스를 제외한 무작위 인덱스를 반환합니다.
+     */
+    function getRandomNextIndex() {
+      const total = state.tracks.length;
+      if (total <= 1) {
+        return 0;
+      }
+      let nextIdx = Math.floor(Math.random() * total);
+      if (nextIdx === state.currentIndex) {
+        nextIdx = (nextIdx + 1) % total;
+      }
+      return nextIdx;
+    }
+
+    /**
+     * 이전 트랙으로 이동합니다.
+     */
+    function playPrevious() {
+      if (state.tracks.length === 0) return;
+
+      // 3초 이상 재생 중이었다면 현재 곡의 처음으로 되돌림
+      if (els.audio.currentTime > 3) {
+        els.audio.currentTime = 0;
+        return;
+      }
+
+      if (state.isShuffle) {
+        loadTrack(getRandomNextIndex(), !els.audio.paused);
+        return;
+      }
+
+      const prevIndex =
+        state.currentIndex <= 0 ? state.tracks.length - 1 : state.currentIndex - 1;
+      loadTrack(prevIndex, !els.audio.paused);
+    }
+
+    /**
+     * 다음 트랙으로 이동합니다.
+     * @param {boolean} fromEnded - 'ended' 이벤트에서 호출되었는지 여부
+     */
+    function playNext(fromEnded = false) {
+      if (state.tracks.length === 0) return;
+
+      // 한 곡 반복 모드 처리
+      if (state.repeatMode === 'one') {
+        els.audio.currentTime = 0;
+        playCurrentAudio();
+        return;
+      }
+
+      // 셔플 모드 처리
+      if (state.isShuffle) {
+        const randIdx = getRandomNextIndex();
+        loadTrack(randIdx, true);
+        return;
+      }
+
+      // 순차 이동
+      const isLastTrack = state.currentIndex >= state.tracks.length - 1;
+
+      if (isLastTrack) {
+        if (state.repeatMode === 'all') {
+          loadTrack(0, true);
+        } else if (fromEnded) {
+          // 반복 끄기 상태에서 마지막 곡이 끝나면 정지
+          els.audio.pause();
+          els.audio.currentTime = 0;
+          updateNowPlayingUI();
+          setStatus('재생 목록의 끝에 도달했습니다.');
+        } else {
+          // 사용자가 '다음' 버튼을 누른 경우 처음 곡으로 순환
+          loadTrack(0, !els.audio.paused);
+        }
+        return;
+      }
+
+      loadTrack(state.currentIndex + 1, true);
+    }
+
+    /**
+     * 셔플 모드를 토글합니다.
+     */
+    function toggleShuffle() {
+      state.isShuffle = !state.isShuffle;
+      els.shuffleBtn.setAttribute('aria-pressed', String(state.isShuffle));
+      els.shuffleBtn.textContent = state.isShuffle ? '셔플: 켜짐' : '셔플: 끔';
+      els.shuffleBtn.className = state.isShuffle
+        ? 'px-3 py-2 text-sm font-semibold border border-neutral-800 bg-neutral-200 rounded'
+        : 'px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded';
+    }
+
+    /**
+     * 반복 재생 모드를 순환 전환합니다 (off -> all -> one).
+     */
+    function cycleRepeatMode() {
+      const currentPos = REPEAT_MODES.indexOf(state.repeatMode);
+      const nextPos = (currentPos + 1) % REPEAT_MODES.length;
+      state.repeatMode = REPEAT_MODES[nextPos];
+      els.repeatBtn.textContent = REPEAT_LABELS[state.repeatMode];
+      els.repeatBtn.className = state.repeatMode !== 'off'
+        ? 'px-3 py-2 text-sm font-semibold border border-neutral-800 bg-neutral-200 rounded'
+        : 'px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded';
+    }
+
+    /**
+     * 볼륨과 음소거 UI를 동기화합니다.
+     */
+    function syncVolumeUI() {
+      const vol = els.audio.muted ? 0 : els.audio.volume;
+      els.volumeLabel.textContent = `${Math.round(vol * 100)}%`;
+      els.muteBtn.textContent = els.audio.muted || els.audio.volume === 0 ? '음소거 해제' : '음소거';
+      if (!els.audio.muted) {
+        els.volumeBar.value = String(els.audio.volume);
+      }
+    }
+
+    /**
+     * 사용자가 선택한 FileList에서 지원하는 오디오 트랙을 추출합니다.
+     */
+    function buildTracksFromFileList(fileList) {
+      const files = Array.from(fileList || []).filter((file) => {
+        const lowerName = file.name.toLowerCase();
+        const hasValidExt = SUPPORTED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+        const hasAudioMime = file.type && file.type.startsWith('audio/');
+        return hasValidExt || hasAudioMime;
+      });
+
+      // 폴더 선택 시 경로순 정렬
+      files.sort((a, b) => {
+        const pathA = a.webkitRelativePath || a.name;
+        const pathB = b.webkitRelativePath || b.name;
+        return pathA.localeCompare(pathB, 'ko');
+      });
+
+      revokeObjectUrls();
+
+      return files.map((file) => {
+        const objectUrl = URL.createObjectURL(file);
+        state.objectUrls.push(objectUrl);
+        const dotIdx = file.name.lastIndexOf('.');
+        const cleanTitle = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
+        const ext = dotIdx > 0 ? file.name.slice(dotIdx).toLowerCase() : '';
+
+        return {
+          title: cleanTitle,
+          src: objectUrl,
+          displayPath: file.webkitRelativePath || file.name,
+          extLabel: ext.replace('.', '').toUpperCase()
+        };
+      });
+    }
+
+    /**
+     * 기본 TRACKS 상수를 정규화된 트랙 객체로 변환합니다.
+     */
+    function normalizeDefaultTracks() {
+      revokeObjectUrls();
+      return TRACKS.map((item) => {
+        const src = item.src || '';
+        const dotIdx = src.lastIndexOf('.');
+        const ext = dotIdx > 0 ? src.slice(dotIdx).split('?')[0].toLowerCase() : '';
+        return {
+          title: item.title || src,
+          src,
+          displayPath: src,
+          extLabel: ext.replace('.', '').toUpperCase()
+        };
+      });
+    }
+
+    /**
+     * 이벤트 리스너들을 초기화합니다.
+     */
+    function bindEvents() {
+      els.playPauseBtn.addEventListener('click', togglePlayPause);
+      els.prevBtn.addEventListener('click', playPrevious);
+      els.nextBtn.addEventListener('click', () => playNext(false));
+      els.shuffleBtn.addEventListener('click', toggleShuffle);
+      els.repeatBtn.addEventListener('click', cycleRepeatMode);
+
+      // 메타데이터 로드 시 전체 길이 반영
+      els.audio.addEventListener('loadedmetadata', () => {
+        const dur = els.audio.duration;
+        if (Number.isFinite(dur)) {
+          els.seekBar.max = String(dur);
+          els.durationTime.textContent = formatTime(dur);
+        } else {
+          els.seekBar.max = '100';
+          els.durationTime.textContent = '00:00';
+        }
+      });
+
+      // 재생 시간 업데이트
+      els.audio.addEventListener('timeupdate', () => {
+        if (!state.isSeeking) {
+          els.seekBar.value = String(els.audio.currentTime || 0);
+        }
+        els.currentTime.textContent = formatTime(els.audio.currentTime);
+      });
+
+      // 탐색바 조작
+      els.seekBar.addEventListener('pointerdown', () => {
+        state.isSeeking = true;
+      });
+      els.seekBar.addEventListener('input', () => {
+        els.currentTime.textContent = formatTime(Number(els.seekBar.value));
+      });
+      els.seekBar.addEventListener('change', () => {
+        const targetTime = Number(els.seekBar.value);
+        if (Number.isFinite(targetTime) && Number.isFinite(els.audio.duration)) {
+          els.audio.currentTime = Math.min(Math.max(0, targetTime), els.audio.duration);
+        }
+        state.isSeeking = false;
+      });
+      els.seekBar.addEventListener('pointerup', () => {
+        state.isSeeking = false;
+      });
+
+      // 재생/일시정지 상태 동기화
+      els.audio.addEventListener('play', updateNowPlayingUI);
+      els.audio.addEventListener('pause', updateNowPlayingUI);
+
+      // 트랙 종료 처리 (반복 한 곡 / 셔플 / 전체 반복 / 종료)
+      els.audio.addEventListener('ended', () => {
+        playNext(true);
+      });
+
+      // 오디오 파일 로드 오류 처리
+      els.audio.addEventListener('error', () => {
+        const currentTrack = state.tracks[state.currentIndex];
+        const label = currentTrack ? currentTrack.src : '알 수 없는 파일';
+        setStatus(`오디오 파일을 불러올 수 없습니다: ${label}`);
+        updateNowPlayingUI();
+      });
+
+      // 볼륨 및 음소거 조절
+      els.volumeBar.addEventListener('input', () => {
+        const newVol = Number(els.volumeBar.value);
+        els.audio.volume = newVol;
+        if (newVol > 0 && els.audio.muted) {
+          els.audio.muted = false;
+        }
+        syncVolumeUI();
+      });
+
+      els.muteBtn.addEventListener('click', () => {
+        els.audio.muted = !els.audio.muted;
+        syncVolumeUI();
+      });
+
+      // 파일 선택기
+      els.filePicker.addEventListener('change', (e) => {
+        const loaded = buildTracksFromFileList(e.target.files);
+        if (loaded.length === 0) {
+          setStatus('선택한 항목 중 재생 가능한 MP3/OGG/WAV 파일이 없습니다.');
+          return;
+        }
+        setTracks(loaded, true);
+        e.target.value = '';
+      });
+
+      // 폴더 선택기
+      els.folderPicker.addEventListener('change', (e) => {
+        const loaded = buildTracksFromFileList(e.target.files);
+        if (loaded.length === 0) {
+          setStatus('선택한 폴더에 MP3/OGG/WAV 파일이 없습니다.');
+          return;
+        }
+        setTracks(loaded, true);
+        e.target.value = '';
+      });
+
+      // 기본 TRACKS 목록으로 복원
+      els.resetDefaultBtn.addEventListener('click', () => {
+        els.audio.pause();
+        setTracks(normalizeDefaultTracks(), false);
+      });
+
+      // 페이지 종료 시 Blob URL 정리
+      window.addEventListener('beforeunload', revokeObjectUrls);
+    }
+
+    // 앱 초기화
+    (function init() {
+      try {
+        els.audio.volume = Number(els.volumeBar.value);
+        syncVolumeUI();
+        bindEvents();
+        setTracks(normalizeDefaultTracks(), false);
+      } catch (err) {
+        setStatus(`초기화 중 오류가 발생했습니다: ${err.message}`);
+      }
+    })();
+  </script>
+</body>
+</html>
